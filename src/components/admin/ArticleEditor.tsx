@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import Link from "next/link";
 import { saveArticle, type SaveResult } from "@/lib/content/editor-actions";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { resolveImageSrc } from "@/lib/content/media";
@@ -371,6 +372,19 @@ export function ArticleEditor({
           >
             {state.message}
           </span>
+        ) : null}
+
+        {/* Only on the edit form, and only once something has been
+            saved — that is the moment the thought "next one" arrives.
+            The create form does not need it: publishing there already
+            lands on a fresh, empty form. */}
+        {article && state?.ok ? (
+          <Link
+            href={`/${locale}/admin/articles/new`}
+            className="text-sm underline hover:text-brand"
+          >
+            Write another →
+          </Link>
         ) : null}
       </div>
 

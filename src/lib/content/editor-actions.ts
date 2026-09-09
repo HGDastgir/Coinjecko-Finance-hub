@@ -381,10 +381,19 @@ export async function saveArticle(
   // cached HTML of every page — not only the ones that list articles.
   if (articleType === "breaking_news") revalidateEveryPage();
 
-  // A newly created article has no edit URL until now, so send the
-  // author to it rather than leaving them on an empty create form.
+  /**
+   * Where a newly created article leaves you depends on what you asked
+   * for. Publishing means "that one is finished", so land on an empty
+   * form ready for the next piece, with a banner pointing back at what
+   * just went live. Saving a draft means the opposite — still writing
+   * it — so open the piece for more work.
+   */
   if (!articleId) {
-    redirect(`/${uiLocale}/admin/articles/${savedId}`);
+    redirect(
+      wantsPublish
+        ? `/${uiLocale}/admin/articles/new?published=${savedId}`
+        : `/${uiLocale}/admin/articles/${savedId}`,
+    );
   }
 
   // The slug is usually derived now, so the editor has no other way to
