@@ -91,8 +91,26 @@ export default async function CommoditiesPage({
 
                 {quote ? (
                   <>
-                    <span className="mt-3 block font-latin text-2xl font-bold tabular-nums">
-                      {formatCommodityPrice(quote.price)}
+                    <span className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="font-latin text-2xl font-bold tabular-nums">
+                        {formatCommodityPrice(quote.price)}
+                      </span>
+                      {/* Never colour alone: .delta-up/.delta-down add
+                          the ▲/▼ glyph, so the direction survives a
+                          monochrome screen or a red-green reader. */}
+                      {typeof quote.changePercent === "number" ? (
+                        <span
+                          className={`font-latin text-sm font-semibold tabular-nums ${
+                            quote.changePercent > 0
+                              ? "delta-up"
+                              : quote.changePercent < 0
+                                ? "delta-down"
+                                : "text-ink-muted"
+                          }`}
+                        >
+                          {quote.changePercent.toFixed(2)}%
+                        </span>
+                      ) : null}
                     </span>
                     <span className="mt-1 block text-xs text-ink-muted">
                       <span className="font-latin">{quote.provider}</span>
@@ -102,6 +120,14 @@ export default async function CommoditiesPage({
                         {formatQuoteTime(quote.quotedAt, safeLocale)}
                       </time>
                       {quote.isReference ? ` · ${dict.data.referenceRate}` : ""}
+                      {/* Say which contract, so a futures price is
+                          never passed off as spot. */}
+                      {quote.contract ? (
+                        <>
+                          {" · "}
+                          <span className="font-latin">{quote.contract}</span>
+                        </>
+                      ) : null}
                     </span>
                   </>
                 ) : (

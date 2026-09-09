@@ -3,19 +3,28 @@ import { z } from "zod";
 import { serverEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { lastCsvQuote } from "@/lib/markets/csv-quote";
+import {
+  fetchOilFutures,
+  OIL_FUTURES_PROVIDER,
+  OIL_FUTURES_PROVIDER_URL,
+} from "@/lib/markets/oil-futures";
 
 /**
  * Live commodity benchmarks.
  *
- * Two providers, because no single free source covers both:
+ * Separate providers, because no single free source covers both:
  *
  * - METALS (gold, silver) come from gold-api.com, which quotes spot in
  *   USD per troy ounce and carries its own `updatedAt`. Keyless.
- * - OIL (Brent, WTI) comes from the U.S. Energy Information
- *   Administration, which requires a free API key. Without
- *   COMMODITY_DATA_API_KEY the oil benchmarks stay gated rather than
- *   being filled from somewhere unlicensed — the honest-data rule
- *   applies to where a number came from, not just whether it exists.
+ * - OIL (Brent, WTI) comes from the front-month futures contract via
+ *   oil-futures.ts, which is the thing that actually ticks, and falls
+ *   back to the EIA's official daily spot series when that returns
+ *   nothing. The fallback is real data several business days old, so it
+ *   is flagged `isReference` and the UI says so next to the price.
+ *
+ * The distinction the type carries is live-vs-settled, not
+ * good-vs-bad: a dated number shown WITH its date is honest, and a
+ * dated number shown as current is not.
  *
  * Per the .env.example rule, every upstream call is server-side: the
  * browser never talks to these hosts, so no third-party origin enters
@@ -47,6 +56,18 @@ export interface CommodityQuote {
    * live spot tick. The UI must not call these "live".
    */
   isReference: boolean;
+  /**
+   * Percent change on the session, where the provider reports one.
+   * Null means "not reported", which is not the same as zero — the UI
+   * shows nothing rather than a flat line it cannot vouch for.
+   */
+  changePercent?: number | null;
+  /**
+   * Which instrument the price belongs to, when it is not the plain
+   * spot benchmark — e.g. "Crude Oil Oct 26" for a front-month future.
+   * Printed next to the price so the card is not claiming to be spot.
+   */
+  contract?: string | null;
 }
 
 /** Keyed by the commodity slug in asset-data.ts. */
@@ -202,7 +223,54 @@ async function fetchMetals(): Promise<CommodityQuotes> {
   return Object.fromEntries(entries);
 }
 
+/**
+ * Oil, best available first.
+ *
+ * 1. The front-month futures contract, which actually ticks. This is
+ *    what a reader means by "the oil price".
+ * 2. The EIA's official daily spot series, for any benchmark the live
+ *    feed did not return — real, authoritative, and several business
+ *    days behind.
+ *
+ * Merged PER BENCHMARK rather than all-or-nothing: if Brent comes back
+ * live and WTI does not, the page shows a live Brent and a dated WTI,
+ * each labelled for what it is. A board that is half live is the truth
+ * in that moment, and the truth is what gets rendered.
+ */
 async function fetchOil(): Promise<CommodityQuotes> {
+  const live = await fetchOilFutures();
+
+  const quotes: CommodityQuotes = {};
+  for (const [slug, quote] of Object.entries(live)) {
+    quotes[slug] = quote
+      ? {
+          price: quote.price,
+          quotedAt: quote.quotedAt,
+          provider: quote.exchange
+            ? `${OIL_FUTURES_PROVIDER} · ${quote.exchange}`
+            : OIL_FUTURES_PROVIDER,
+          providerUrl: OIL_FUTURES_PROVIDER_URL,
+          // A continuously traded contract, not a daily settlement.
+          isReference: false,
+          changePercent: quote.changePercent,
+          contract: quote.contract,
+        }
+      : null;
+  }
+
+  // Only pay for the official series where the live feed came up empty.
+  const missing = Object.keys(OIL_SERIES).filter((slug) => !quotes[slug]);
+  if (missing.length > 0) {
+    const reference = await fetchOilReference();
+    for (const slug of missing) {
+      quotes[slug] = reference[slug] ?? null;
+    }
+  }
+
+  return quotes;
+}
+
+async function fetchOilReference(): Promise<CommodityQuotes> {
   const apiKey = serverEnv().COMMODITY_DATA_API_KEY;
   // No key is no longer a dead end: fall back to the same EIA series
   // republished as public-domain data. Slightly older, fully dated.

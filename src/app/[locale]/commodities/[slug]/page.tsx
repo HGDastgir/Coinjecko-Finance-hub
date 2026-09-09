@@ -71,7 +71,13 @@ export default async function CommodityPage({
       sectionTitle={dict.assets.commoditiesTitle}
       sectionPath="/commodities"
       title={commodity.name}
-      chips={[commodity.code, `${commodity.currency}/${commodity.unit}`]}
+      chips={[
+        commodity.code,
+        `${commodity.currency}/${commodity.unit}`,
+        // Present only for a futures-sourced price, and then it names
+        // the contract — the reader should not have to assume spot.
+        ...(live?.contract ? [live.contract] : []),
+      ]}
       description={commodity.description}
       whyItMatters={commodity.whyItMatters}
       facts={[
