@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-CoinJecko / Finance Hub — a secure, SEO-first, bilingual (English `/en` + Urdu `/ur`, RTL) global finance and market-intelligence platform. Next.js 16 (App Router, Turbopack), TypeScript, Tailwind CSS v4, Supabase (PostgreSQL + Auth). Built in 12 planned phases; Phases 1–7 exist (security core, DB schema, design system, i18n, SEO plumbing, homepage, trust pages, world market map, crypto/forex/commodities + converter, economic calendar), plus the editorial surfaces: blog (`/blog`), vlogs (`/vlogs`), a header breaking-news strip, and admin create/edit for articles and videos. Quote and rate surfaces stay gated until licensed providers are connected — see the honest-data rule below.
+CoinJecko / Finance Hub — a secure, SEO-first, bilingual (English `/en` + Urdu `/ur`, RTL) global finance and market-intelligence platform. Next.js 16 (App Router, Turbopack), TypeScript, Tailwind CSS v4, Supabase (PostgreSQL + Auth). Built in 12 planned phases; Phases 1–7 exist (security core, DB schema, design system, i18n, SEO plumbing, homepage, trust pages, world market map, crypto/forex/commodities + converter, economic calendar), plus the editorial surfaces: blog (`/blog`), vlogs (`/vlogs`), a header breaking-news strip, admin create/edit for articles and videos, and an admin-managed economic calendar (`/admin/economy` → `economic_events`, gated on `market_data.manage`) — there is no licensed calendar feed, so the newsroom is the feed. Quote and rate surfaces stay gated until licensed providers are connected — see the honest-data rule below.
 
 ## Commands
 

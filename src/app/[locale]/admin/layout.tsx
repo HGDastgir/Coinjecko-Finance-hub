@@ -44,6 +44,7 @@ export default async function AdminLayout({
         canEditContent={hasPermission(user.role, "content.create")}
         canManageVideos={hasPermission(user.role, "media.manage_video")}
         canManageAds={hasPermission(user.role, "ads.manage")}
+        canManageEvents={hasPermission(user.role, "market_data.manage")}
         canReadMessages={canReadMessages}
         unreadMessages={unreadMessages}
         signedInAs={user.email ?? user.displayName}

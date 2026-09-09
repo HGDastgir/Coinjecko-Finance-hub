@@ -60,10 +60,19 @@ export default async function EconomyPage({
       <h1 className="text-3xl font-bold sm:text-4xl">{e.title}</h1>
       <p className="mt-2 max-w-2xl text-ink-muted">{e.lead}</p>
 
-      {/* Live-feed gate: shown until the events backend is connected */}
-      {!events || events.length === 0 ? (
+      {/* Two different absences, two different messages. null is the
+          backend being unreachable — nothing can be shown. An empty
+          list is the calendar simply having nothing dated ahead, which
+          is a normal state now that the newsroom fills it by hand.
+          Collapsing them would tell a reader the feed is broken when
+          it is working and merely quiet. */}
+      {events === null ? (
         <div className="mt-4 rounded-lg border border-dashed border-border bg-surface p-4 text-sm text-ink-muted">
           {e.liveGate}
+        </div>
+      ) : events.length === 0 ? (
+        <div className="mt-4 rounded-lg border border-dashed border-border bg-surface p-4 text-sm text-ink-muted">
+          {e.liveEmpty}
         </div>
       ) : null}
 

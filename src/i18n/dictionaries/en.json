@@ -147,6 +147,7 @@
     "lead": "The scheduled decisions and data releases that move markets — explained, graded by importance, and filterable by country.",
     "liveTitle": "Upcoming events",
     "liveGate": "The live economic calendar activates once an events data provider is connected. Until then, the guide below explains every recurring release we track — we do not publish invented dates or forecasts.",
+    "liveEmpty": "Nothing dated is scheduled in the period ahead. Our newsroom adds each release and decision from the publisher's own calendar, so a gap here means we have not confirmed the next date yet — not that nothing is coming.",
     "guideTitle": "Economic Event Watch: what moves markets",
     "guideLead": "A plain-language guide to the recurring releases and decisions behind market moves.",
     "filterCountry": "Country",

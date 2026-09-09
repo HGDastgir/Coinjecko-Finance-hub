@@ -16,6 +16,7 @@ export function AdminNav({
   canEditContent,
   canManageVideos,
   canManageAds,
+  canManageEvents,
   canReadMessages,
   unreadMessages = 0,
   signedInAs,
@@ -24,6 +25,7 @@ export function AdminNav({
   canEditContent: boolean;
   canManageVideos: boolean;
   canManageAds: boolean;
+  canManageEvents: boolean;
   canReadMessages: boolean;
   /** Unread contact messages, shown as a badge on the Messages tab. */
   unreadMessages?: number;
@@ -42,6 +44,12 @@ export function AdminNav({
       href: `/${locale}/admin/videos`,
       label: "Videos",
       show: canManageVideos,
+      badge: 0,
+    },
+    {
+      href: `/${locale}/admin/economy`,
+      label: "Calendar",
+      show: canManageEvents,
       badge: 0,
     },
     {
