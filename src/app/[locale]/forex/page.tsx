@@ -90,10 +90,10 @@ export default async function ForexPage({
       <h1 className="text-3xl font-bold sm:text-4xl">{a.forexTitle}</h1>
       <p className="mt-2 max-w-2xl text-ink-muted">{a.forexLead}</p>
 
-      {/* id on the section, not the heading: the nav links here, and
-          landing on the section brings its title into view rather than
-          just the widget. scroll-mt leaves a little air above it so it
-          does not sit flush against the top edge of the window. */}
+      {/* The nav points at the top of this page rather than here, but
+          the id stays: /forex#converter is a useful thing to be able
+          to send someone, and the scroll margin keeps the heading off
+          the top edge when they follow it. */}
       <section
         id="converter"
         aria-labelledby="converter-heading"

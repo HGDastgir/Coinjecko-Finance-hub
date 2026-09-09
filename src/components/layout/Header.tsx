@@ -43,15 +43,6 @@ const NAV_ITEMS: {
     dot: "bg-sect-forex",
     hover: "hover:text-sect-forex",
   },
-  // Sits with Forex and shares its colour, because it is the same
-  // section rather than a new one: the link jumps to the converter
-  // section on the Forex page, which is where the tool lives.
-  {
-    key: "converter",
-    path: "/forex#converter",
-    dot: "bg-sect-forex",
-    hover: "hover:text-sect-forex",
-  },
   {
     key: "commodities",
     path: "/commodities",
