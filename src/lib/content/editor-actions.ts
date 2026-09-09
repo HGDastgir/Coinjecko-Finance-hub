@@ -10,7 +10,12 @@ import { headers } from "next/headers";
 import { requireUser, AuthorizationError } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/auth/permissions";
 import { canEdit, checkTransition } from "@/lib/content/workflow";
-import { getEditableArticle, getEditableVideo } from "@/lib/content/admin-content";
+import {
+  getEditableArticle,
+  getEditableVideo,
+  type EditableArticle,
+} from "@/lib/content/admin-content";
+import { resolveSlug } from "@/lib/content/slug";
 import { isArticleType } from "@/lib/content/article-types";
 import { resolveVideoSource } from "@/lib/content/video-embed";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -41,8 +46,6 @@ export interface SaveResult {
   message: string;
 }
 
-const SLUG = /^[a-z0-9-]+$/;
-
 function readString(form: FormData, key: string, max: number): string {
   const value = form.get(key);
   if (typeof value !== "string") return "";
@@ -72,10 +75,18 @@ function isStorableImageRef(value: string): boolean {
   return /^[A-Za-z0-9._\-/]+$/.test(value) && !value.includes("..");
 }
 
-/** Postgres unique_violation, surfaced as something an editor can fix. */
-function describeDbError(message: string): string {
+/**
+ * Postgres unique_violation, surfaced as something an editor can fix.
+ *
+ * `taken` names the URL that clashed. Worth the extra argument now that
+ * slugs are usually derived rather than typed: being told "that slug is
+ * taken" about a slug you never entered is a puzzle, not a message.
+ */
+function describeDbError(message: string, taken?: string): string {
   if (message.includes("duplicate key") || message.includes("23505")) {
-    return "That slug is already used by another article in the same language.";
+    return taken
+      ? `The URL /${taken} is already used by another piece in the same language. Type a different slug.`
+      : "That slug is already used by another article in the same language.";
   }
   return "The database refused the change.";
 }
@@ -91,40 +102,62 @@ interface TranslationInput {
 }
 
 /**
- * Collect the per-locale fields. A locale is only written when it has
- * both a title and a slug; anything half-filled is an error rather
- * than a silently dropped translation.
+ * Collect the per-locale fields. A locale is only written when it has a
+ * title; anything half-filled is an error rather than a silently
+ * dropped translation.
+ *
+ * The slug box accepts anything — a headline with spaces and capitals,
+ * an em dash, Urdu — and what reaches the column is whatever
+ * resolveSlug() can make of it. That is the whole reason a slug is no
+ * longer something an editor can get wrong.
  */
 function collectTranslations(
   form: FormData,
+  existing: EditableArticle | null,
 ): { ok: true; rows: TranslationInput[] } | { ok: false; message: string } {
   const rows: TranslationInput[] = [];
 
   for (const locale of locales) {
     const title = readString(form, `${locale}_title`, 300);
-    const slug = readString(form, `${locale}_slug`, 120);
+    const slug = readString(form, `${locale}_slug`, 300);
     const excerpt = readString(form, `${locale}_excerpt`, 600);
     const body = readString(form, `${locale}_body`, 60_000);
 
     const hasAny = title || slug || excerpt || body;
     if (!hasAny) continue;
 
-    if (!title || !slug) {
+    if (!title) {
       return {
         ok: false,
-        message: `The ${locale.toUpperCase()} translation needs both a title and a slug.`,
-      };
-    }
-    if (!SLUG.test(slug)) {
-      return {
-        ok: false,
-        message: `The ${locale.toUpperCase()} slug may contain only lowercase letters, numbers and hyphens.`,
+        message: `The ${locale.toUpperCase()} translation needs a title.`,
       };
     }
 
+    /**
+     * Precedence, first usable wins:
+     *
+     *  1. what was typed in the slug box — a deliberate URL always wins;
+     *  2. the title — the ordinary case, where the box was left empty;
+     *  3. the slug already stored, so clearing the box on an Urdu-only
+     *     piece does not move a URL that is already published;
+     *  4. a sibling translation's slug plus the locale, which is how an
+     *     Urdu headline ends up at `…-ur` rather than at gibberish;
+     *  5. a minted one. Only reachable with no Latin text anywhere.
+     */
+    const sibling = rows[0]?.slug;
+    const resolvedSlug = resolveSlug(
+      [
+        slug,
+        title,
+        existing?.translations[locale]?.slug ?? "",
+        sibling ? `${sibling}-${locale}` : "",
+      ],
+      locale,
+    );
+
     rows.push({
       locale,
-      slug,
+      slug: resolvedSlug,
       title,
       excerpt,
       body,
@@ -184,7 +217,26 @@ export async function saveArticle(
     };
   }
 
-  const collected = collectTranslations(formData);
+  // Loaded before the fields are read, because slug derivation needs to
+  // know what is already stored: an edit that leaves the slug box empty
+  // must not move a URL that readers and search engines already have.
+  let existing: EditableArticle | null = null;
+  if (articleId) {
+    existing = await getEditableArticle(articleId);
+    if (!existing) {
+      return { ok: false, message: "Article not found, or not visible to you." };
+    }
+    if (!canEdit(user.role, existing.createdBy === user.id)) {
+      logger.warn("content.edit_denied", {
+        userId: user.id,
+        articleId,
+        role: user.role,
+      });
+      return { ok: false, message: "You have no edit rights on this article." };
+    }
+  }
+
+  const collected = collectTranslations(formData, existing);
   if (!collected.ok) return { ok: false, message: collected.message };
 
   // Which submit button was pressed. Anything other than an explicit
@@ -198,20 +250,7 @@ export async function saveArticle(
   let targetId = articleId;
   let published = false;
 
-  if (articleId) {
-    const existing = await getEditableArticle(articleId);
-    if (!existing) {
-      return { ok: false, message: "Article not found, or not visible to you." };
-    }
-    if (!canEdit(user.role, existing.createdBy === user.id)) {
-      logger.warn("content.edit_denied", {
-        userId: user.id,
-        articleId,
-        role: user.role,
-      });
-      return { ok: false, message: "You have no edit rights on this article." };
-    }
-
+  if (articleId && existing) {
     // Already-published pieces stay published across an edit; the
     // transition table has no published → published move, so asking
     // for one would be refused.
@@ -306,7 +345,13 @@ export async function saveArticle(
       articleId: savedId,
       dbError: translationError.message,
     });
-    return { ok: false, message: describeDbError(translationError.message) };
+    return {
+      ok: false,
+      message: describeDbError(
+        translationError.message,
+        collected.rows.map((r) => r.slug).join(" or /"),
+      ),
+    };
   }
 
   const requestHeaders = await headers();
@@ -342,11 +387,17 @@ export async function saveArticle(
     redirect(`/${uiLocale}/admin/articles/${savedId}`);
   }
 
+  // The slug is usually derived now, so the editor has no other way to
+  // find out what URL they just created. Say it.
+  const urls = collected.rows
+    .map((row) => `/${row.locale}/blog/${row.slug}`)
+    .join("  ");
+
   return {
     ok: true,
     message: published
-      ? "Saved and published — live on the blog within two minutes."
-      : "Saved as a draft.",
+      ? `Saved and published — live on the blog within two minutes. ${urls}`
+      : `Saved as a draft. ${urls}`,
   };
 }
 
@@ -387,7 +438,7 @@ export async function saveVideo(
   }
 
   const title = readString(formData, "title", 300);
-  const slug = readString(formData, "slug", 120);
+  const slugInput = readString(formData, "slug", 300);
   const description = readString(formData, "description", 2000);
   const providerInput = readString(formData, "provider", 40);
   const providerRef = readString(formData, "providerRef", 300);
@@ -402,16 +453,30 @@ export async function saveVideo(
       : "en";
 
   if (!title) return { ok: false, message: "A video needs a title." };
-  // Distinguish missing from malformed: "may contain only lowercase
-  // letters" is a baffling thing to be told about a field you left
-  // blank, and that is exactly what an empty slug used to report.
-  if (!slug) return { ok: false, message: "A video needs a slug for its URL." };
-  if (!SLUG.test(slug)) {
+
+  // Loaded here rather than further down because the slug derivation
+  // below needs whatever is already stored: editing an episode with an
+  // Urdu title must not move its published URL.
+  const existing = videoId ? await getEditableVideo(videoId) : null;
+  if (videoId && !existing) {
+    return { ok: false, message: "Video not found, or not visible to you." };
+  }
+  // 0002's WITH CHECK ties writes to the row's creator; say so plainly
+  // rather than letting the database return an opaque failure.
+  if (existing && existing.createdBy !== user.id) {
     return {
       ok: false,
-      message: "The slug may contain only lowercase letters, numbers and hyphens.",
+      message: "Only the person who added this video can edit it.",
     };
   }
+
+  // Same contract as articles: type anything, get a usable URL. The
+  // title is the fallback, so leaving the box empty is a valid way to
+  // fill it.
+  const slug = resolveSlug(
+    [slugInput, title, existing?.slug ?? ""],
+    contentLocale,
+  );
 
   const provider = (VIDEO_PROVIDERS as readonly string[]).includes(providerInput)
     ? providerInput
@@ -514,20 +579,7 @@ export async function saveVideo(
 
   let targetId = videoId;
 
-  if (videoId) {
-    const existing = await getEditableVideo(videoId);
-    if (!existing) {
-      return { ok: false, message: "Video not found, or not visible to you." };
-    }
-    // 0002's WITH CHECK ties writes to the row's creator; say so plainly
-    // rather than letting the database return an opaque failure.
-    if (existing.createdBy !== user.id) {
-      return {
-        ok: false,
-        message: "Only the person who added this video can edit it.",
-      };
-    }
-
+  if (videoId && existing) {
     // An upload-sourced record must end up with a file, whether it
     // was attached now or already present.
     if (provider === "upload" && !uploadedPath && !existing.storagePath) {
@@ -547,7 +599,7 @@ export async function saveVideo(
 
     if (error) {
       logger.error("media.update_failed", { videoId, dbError: error.message });
-      return { ok: false, message: describeDbError(error.message) };
+      return { ok: false, message: describeDbError(error.message, slug) };
     }
   } else {
     if (provider === "upload" && !uploadedPath) {
@@ -564,7 +616,9 @@ export async function saveVideo(
       logger.error("media.create_failed", { dbError: error?.message });
       return {
         ok: false,
-        message: error ? describeDbError(error.message) : "Could not create the video.",
+        message: error
+          ? describeDbError(error.message, slug)
+          : "Could not create the video.",
       };
     }
     targetId = (data as { id: string }).id;
@@ -593,5 +647,8 @@ export async function saveVideo(
     redirect(`/${uiLocale}/admin/videos`);
   }
 
-  return { ok: true, message: publish ? "Saved and published." : "Saved as draft." };
+  return {
+    ok: true,
+    message: `${publish ? "Saved and published." : "Saved as draft."} /${contentLocale}/vlogs/${slug}`,
+  };
 }

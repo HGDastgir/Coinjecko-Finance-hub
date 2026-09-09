@@ -79,19 +79,23 @@ function LocaleFields({
 
         <div>
           <label className={LABEL} htmlFor={`${locale}_slug`}>
-            Slug — lowercase letters, numbers and hyphens
+            Slug — optional. Type anything; leave it empty to use the
+            title.
           </label>
           <input
             id={`${locale}_slug`}
             name={`${locale}_slug`}
             type="text"
-            dir="ltr"
-            inputMode="url"
-            pattern="[a-z0-9-]+"
-            maxLength={120}
+            dir={dir}
+            maxLength={300}
             defaultValue={translation?.slug ?? ""}
-            className={`${FIELD} font-latin`}
+            className={`${FIELD} ${fontClass}`}
           />
+          <p className="mt-1 text-xs text-ink-muted">
+            Tidied into a URL on save — spaces become hyphens, capitals
+            and punctuation are dropped. The message under the buttons
+            reports the address you got.
+          </p>
         </div>
 
         <div>

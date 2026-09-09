@@ -7,6 +7,9 @@ import {
   type UploadedVideo,
 } from "@/components/admin/VideoUploader";
 import type { EditableVideo } from "@/lib/content/admin-content";
+// The same function the action uses, so what the box previews while you
+// type is exactly the URL that gets saved.
+import { slugify } from "@/lib/content/slug";
 import { locales, type Locale } from "@/i18n/config";
 
 /**
@@ -23,14 +26,6 @@ const FIELD =
   "mt-1 w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm";
 const LABEL = "block text-xs font-medium text-ink-muted";
 
-/** Title → URL slug, matching the check constraint in migration 0002. */
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 120);
-}
 
 export function VideoEditor({
   locale,
@@ -87,16 +82,14 @@ export function VideoEditor({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className={LABEL} htmlFor="slug">
-            Slug — lowercase letters, numbers and hyphens
+            Slug — optional. Type anything; leave it empty to use the
+            title.
           </label>
           <input
             id="slug"
             name="slug"
             type="text"
-            dir="ltr"
-            required
-            pattern="[a-z0-9-]+"
-            maxLength={120}
+            maxLength={300}
             value={slug}
             onChange={(event) => {
               setSlugTouched(true);
