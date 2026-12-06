@@ -121,8 +121,9 @@ test("only a plain storage key resolves to a playable URL", () => {
     `2026-08/${UUID}.mp4`,
     "https://proj.supabase.co",
   );
+  assert.equal(ok?.kind, "file");
   assert.equal(
-    ok?.src,
+    ok?.kind === "file" ? ok.src : undefined,
     `https://proj.supabase.co/storage/v1/object/public/video-media/2026-08/${UUID}.mp4`,
   );
 
