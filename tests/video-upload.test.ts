@@ -4,7 +4,10 @@ import {
   buildVideoStoragePath,
   describeVideoRejection,
   extensionOf,
+  formatBytes,
   isAllowedVideoType,
+  maxUploadBytes,
+  VIDEO_HARD_LIMIT_BYTES,
 } from "@/lib/content/video-upload";
 import { resolveUploadedVideo } from "@/lib/content/video-embed";
 
@@ -145,4 +148,34 @@ test("only a plain storage key resolves to a playable URL", () => {
 test("no supabase url means no source, not a broken one", () => {
   assert.equal(resolveUploadedVideo(`2026-08/${UUID}.mp4`, undefined), null);
   assert.equal(resolveUploadedVideo(null, "https://proj.supabase.co"), null);
+});
+
+/**
+ * The ceiling must match the video-media bucket's file_size_limit in
+ * migration 0012 (5368709120). If one moves without the other, the
+ * failure arrives only after the whole file has been sent.
+ */
+test("the hard ceiling is 5 GB, matching the bucket", () => {
+  assert.equal(VIDEO_HARD_LIMIT_BYTES, 5368709120);
+});
+
+test("a 1.2 GB episode is accepted; anything past 5 GB is refused", () => {
+  const GB = 1024 * 1024 * 1024;
+  const limit = maxUploadBytes();
+  assert.equal(limit, VIDEO_HARD_LIMIT_BYTES);
+  assert.equal(
+    describeVideoRejection("ep.mp4", "video/mp4", Math.round(1.18 * GB), limit),
+    null,
+  );
+  assert.equal(describeVideoRejection("ep.mp4", "video/mp4", 5 * GB, limit), null);
+  assert.match(
+    describeVideoRejection("ep.mp4", "video/mp4", 5 * GB + 1, limit) ?? "",
+    /limit is 5\.00 GB/,
+  );
+});
+
+test("sizes of a gigabyte and above are shown in GB", () => {
+  assert.equal(formatBytes(200 * 1024 * 1024), "200.0 MB");
+  assert.equal(formatBytes(1024 * 1024 * 1024), "1.00 GB");
+  assert.equal(formatBytes(5 * 1024 * 1024 * 1024), "5.00 GB");
 });

@@ -44,7 +44,7 @@ export function VideoEditor({
   // Title and slug are CONTROLLED, unlike the rest of the form.
   // useActionState re-renders on a failed submit, and an uncontrolled
   // input can lose what was typed — which is unforgivable here, where
-  // the editor may have just waited out a 200 MB upload to reach the
+  // the editor may have just waited out a multi-GB upload to reach the
   // error.
   const [title, setTitle] = useState(video?.title ?? "");
   const [slug, setSlug] = useState(video?.slug ?? "");

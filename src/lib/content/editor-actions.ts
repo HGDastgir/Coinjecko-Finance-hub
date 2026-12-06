@@ -518,7 +518,7 @@ export async function saveVideo(
    * and cannot reach outside the bucket.
    *
    * An empty key while editing means "keep the file already attached",
-   * which is what lets someone fix a title without re-uploading 200 MB.
+   * which is what lets someone fix a title without re-uploading the video.
    */
   const uploadedPath = readString(formData, "storagePath", 400);
   if (uploadedPath && !UPLOAD_KEY.test(uploadedPath)) {

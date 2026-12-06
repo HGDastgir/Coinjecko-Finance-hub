@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createVideoUploadTicket } from "@/lib/content/video-actions";
 import {
   describeVideoRejection,
@@ -13,9 +13,12 @@ import {
  * Picks a video from the machine and uploads it straight to Storage.
  *
  * XMLHttpRequest rather than fetch, for one reason: fetch cannot
- * report upload progress. On a 200 MB file over a domestic connection
+ * report upload progress. On a multi-GB file over a domestic connection
  * that is the difference between a usable form and one that looks
- * frozen for four minutes.
+ * frozen for an hour.
+ *
+ * The upload is a single request (up to 5 GB), so leaving the page
+ * loses it: while one is in flight the browser asks before unloading.
  *
  * The bytes never touch our server. The action returns a signed URL
  * scoped to a single object key and this PUTs to it directly, so the
@@ -136,6 +139,15 @@ export function VideoUploader({
 
   const busy = phase.kind === "checking" || phase.kind === "uploading";
 
+  // Closing or reloading the tab aborts the request, and a large file
+  // would have to start again from zero — so ask first.
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
+
   return (
     <div className="rounded-lg border border-border bg-canvas p-4">
       <p className="text-xs font-medium text-ink-muted">Video file</p>
@@ -210,7 +222,8 @@ export function VideoUploader({
             aria-label="Upload progress"
           />
           <p className="mt-1 font-latin text-xs text-ink-muted">
-            Uploading… {phase.percent}%
+            Uploading… {phase.percent}% — keep this tab open until it
+            finishes.
           </p>
         </div>
       ) : null}

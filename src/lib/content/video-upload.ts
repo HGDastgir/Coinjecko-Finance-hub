@@ -47,8 +47,12 @@ export const VIDEO_ACCEPT_ATTRIBUTE = [
   ...ALLOWED_VIDEO_EXTENSIONS.map((e) => `.${e}`),
 ].join(",");
 
-/** Hard ceiling. The bucket enforces the same number. */
-export const VIDEO_HARD_LIMIT_BYTES = 200 * 1024 * 1024;
+/**
+ * Hard ceiling: 5 GB. The bucket enforces the same number (migration
+ * 0012), and 5 GB is also the most a single standard upload to
+ * Supabase Storage can carry.
+ */
+export const VIDEO_HARD_LIMIT_BYTES = 5 * 1024 * 1024 * 1024;
 
 /**
  * The configured ceiling, from NEXT_PUBLIC_VIDEO_MAX_UPLOAD_MB, capped
@@ -80,7 +84,10 @@ export function extensionOf(filename: string): string {
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
 /**

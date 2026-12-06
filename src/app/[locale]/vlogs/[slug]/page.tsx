@@ -171,7 +171,7 @@ export default async function VlogPage({
           // like part of the page on a phone.
           //
           // preload="metadata" fetches only enough to show duration
-          // and the first frame: a 200 MB file must not be pulled down
+          // and the first frame: a multi-GB file must not be pulled down
           // by anyone who merely opens the page.
           //
           // Captions are attached per episode once the media pipeline
